@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Admin Dashboard</title>
+
+<style>
+body {
+  margin:0;
+  font-family:Arial;
+  background:#f4f6f8;
+  display:flex;
+}
+
+/* Sidebar */
+.sidebar {
+  width:220px;
+  background:#1e293b;
+  color:white;
+  height:100vh;
+  padding:20px;
+}
+
+.sidebar h2 {
+  text-align:center;
+}
+
+.sidebar button {
+  width:100%;
+  padding:10px;
+  margin:10px 0;
+  border:none;
+  border-radius:6px;
+  background:#334155;
+  color:white;
+  cursor:pointer;
+}
+
+.sidebar button.active {
+  background:#2563eb;
+}
+
+/* Main */
+.main {
+  flex:1;
+  padding:20px;
+}
+
+/* Cards */
+.card {
+  background:white;
+  padding:15px;
+  margin:15px 0;
+  border-radius:10px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.1);
+}
+
+/* Buttons */
+.btn {
+  padding:8px 12px;
+  border:none;
+  border-radius:5px;
+  cursor:pointer;
+  margin:5px;
+}
+
+.primary { background:#2563eb; color:white; }
+.danger { background:#dc2626; color:white; }
+.success { background:#16a34a; color:white; }
+
+/* Inputs */
+input {
+  padding:8px;
+  margin:5px 0;
+  width:200px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <h2>Admin</h2>
+
+  <button onclick="showBooks(this)" class="active">📚 Books</button>
+  <button onclick="showIssued(this)">📖 Issued Books</button>
+  <button onclick="showRequests(this)">📥 Requests</button>
+  <button onclick="logout()">🚪 Logout</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div id="content"></div>
+</div>
+
+<script>
+const user = JSON.parse(localStorage.getItem("user"));
+if (!user || user.role !== "admin") {
+  alert("Access Denied");
+  window.location.href="login.html";
+}
+
+const content = document.getElementById("content");
+
+// Active sidebar
+function setActive(btn) {
+  document.querySelectorAll(".sidebar button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+// ================= BOOKS =================
+async function showBooks(btn) {
+  if (btn) setActive(btn);
+
+  const res = await fetch("http://localhost:5000/books");
+  const data = await res.json();
+
+  content.innerHTML = `
+    <h2>📚 Manage Books</h2>
+
+    <h3>Add Book</h3>
+    <input id="title" placeholder="Title"><br>
+    <input id="author" placeholder="Author"><br>
+    <input id="qty" placeholder="Quantity"><br>
+    <button class="btn primary" onclick="addBook()">Add Book</button>
+
+    <hr>
+
+    <h3>All Books</h3>
+
+    ${data.map(b => `
+      <div class="card">
+        <h3>${b.title}</h3>
+        <p>${b.author}</p>
+        <p>Qty: ${b.quantity}</p>
+
+        <button class="btn primary" onclick="editBook('${b._id}', '${b.title}', '${b.author}', ${b.quantity})">Edit</button>
+        <button class="btn danger" onclick="deleteBook('${b._id}')">Delete</button>
+      </div>
+    `).join("")}
+  `;
+}
+
+// Add book
+async function addBook() {
+  const title = document.getElementById("title").value;
+  const author = document.getElementById("author").value;
+  const quantity = document.getElementById("qty").value;
+
+  await fetch("http://localhost:5000/add-book", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ title, author, quantity })
+  });
+
+  alert("Book Added");
+  showBooks();
+}
+
+// Delete book
+async function deleteBook(id) {
+  await fetch("http://localhost:5000/delete-book/" + id, {
+    method:"DELETE"
+  });
+
+  alert("Deleted");
+  showBooks();
+}
+
+// Edit book
+function editBook(id, title, author, quantity) {
+  const newTitle = prompt("Title", title);
+  const newAuthor = prompt("Author", author);
+  const newQty = prompt("Quantity", quantity);
+
+  updateBook(id, newTitle, newAuthor, newQty);
+}
+
+async function updateBook(id, title, author, quantity) {
+  await fetch("http://localhost:5000/update-book/" + id, {
+    method:"PUT",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ title, author, quantity })
+  });
+
+  alert("Updated");
+  showBooks();
+}
+
+// ================= REQUESTS =================
+async function showRequests(btn) {
+  if (btn) setActive(btn);
+
+  const res = await fetch("http://localhost:5000/requests");
+  const data = await res.json();
+
+  content.innerHTML = `
+    <h2>📥 Book Requests</h2>
+
+    ${data.length === 0 ? "<p>No pending requests</p>" : ""}
+
+    ${data.map(r => `
+      <div class="card">
+        <p><b>User:</b> ${r.userName}</p>
+        <p><b>Book:</b> ${r.bookName}</p>
+        <p><b>Status:</b> ${r.status}</p>
+
+        <button class="btn success" onclick="approve('${r._id}')">Approve</button>
+        <button class="btn danger" onclick="reject('${r._id}')">Reject</button>
+      </div>
+    `).join("")}
+  `;
+}
+
+// Approve
+async function approve(id) {
+  await fetch("http://localhost:5000/approve/" + id, { method:"POST" });
+  alert("Approved");
+  showRequests();
+}
+
+// Reject
+async function reject(id) {
+  await fetch("http://localhost:5000/reject/" + id, { method:"POST" });
+  alert("Rejected");
+  showRequests();
+}
+
+// Logout
+function logout() {
+  localStorage.removeItem("user");
+  window.location.href="login.html";
+}
+
+// Default
+showBooks();
+
+//showIssued(btn)
+async function showIssued(btn) {
+  if (btn) setActive(btn);
+
+  const res = await fetch("http://localhost:5000/issued-books");
+  const data = await res.json();
+
+  content.innerHTML = `
+    <h2>📖 Issued Books</h2>
+
+    ${data.length === 0 ? "<p>No books issued</p>" : ""}
+
+    ${data.map(i => `
+      <div class="card">
+        <p><b>User:</b> ${i.userName}</p>
+        <p><b>Book:</b> ${i.bookName}</p>
+        <p><b>Date:</b> ${new Date(i.issueDate).toLocaleDateString()}</p>
+
+        <button class="btn danger" onclick="forceReturn('${i._id}')">
+          Force Return
+        </button>
+      </div>
+    `).join("")}
+  `;
+}
+
+//
+async function forceReturn(id) {
+  await fetch("http://localhost:5000/admin-return/" + id, {
+    method: "POST"
+  });
+
+  alert("Book Returned");
+  showIssued();
+}
+
+</script>
+
+</body>
+</html>
